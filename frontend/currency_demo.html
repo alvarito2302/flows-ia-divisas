@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Demo conversor de divisas</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background-color: #f5f5f5;
+      margin: 0;
+      padding: 0;
+    }
+
+    .container {
+      max-width: 640px;
+      margin: 40px auto;
+      background-color: #ffffff;
+      border-radius: 8px;
+      padding: 24px 28px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+
+    h1 {
+      margin-top: 0;
+      font-size: 1.6rem;
+      text-align: center;
+    }
+
+    p.description {
+      font-size: 0.95rem;
+      color: #444;
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 80px;
+      padding: 8px 10px;
+      border-radius: 4px;
+      border: 1px solid #ccc;
+      font-family: inherit;
+      font-size: 0.95rem;
+      resize: vertical;
+      box-sizing: border-box;
+    }
+
+    button {
+      margin-top: 12px;
+      padding: 10px 16px;
+      border-radius: 4px;
+      border: none;
+      background-color: #2563eb;
+      color: #ffffff;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      background-color: #9ca3af;
+      cursor: not-allowed;
+    }
+
+    .status {
+      margin-top: 10px;
+      font-size: 0.9rem;
+      color: #6b7280;
+    }
+
+    .result, .error {
+      margin-top: 20px;
+      padding: 12px 14px;
+      border-radius: 6px;
+      font-size: 0.95rem;
+      white-space: pre-wrap;
+    }
+
+    .result {
+      background-color: #ecfdf5;
+      border: 1px solid #6ee7b7;
+      color: #064e3b;
+    }
+
+    .error {
+      background-color: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+    }
+
+    .details {
+      margin-top: 10px;
+      font-size: 0.9rem;
+    }
+
+    .details dt {
+      font-weight: 600;
+    }
+
+    .details dd {
+      margin: 0 0 6px 0;
+    }
+
+    .footer {
+      margin-top: 24px;
+      font-size: 0.8rem;
+      color: #9ca3af;
+      text-align: center;
+    }
+
+    code {
+      background-color: #f3f4f6;
+      padding: 2px 4px;
+      border-radius: 3px;
+      font-size: 0.85em;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Demo conversor de divisas</h1>
+    <p class="description">
+      Ejemplo de frontend mínimo que consume el endpoint
+      <code>POST /api/currency/convert-demo</code> de FastAPI.
+    </p>
+
+    <label for="input-text">
+      Instrucción en lenguaje natural
+    </label>
+    <textarea id="input-text">convierte 120 euros a yenes y dime el tipo aplicado</textarea>
+
+    <button id="convert-button">Convertir</button>
+
+    <div id="status" class="status"></div>
+
+    <div id="result" class="result" style="display: none;"></div>
+    <div id="details" class="details" style="display: none;">
+      <dl>
+        <dt>Cantidad original</dt>
+        <dd id="detail-amount"></dd>
+        <dt>Moneda origen</dt>
+        <dd id="detail-from"></dd>
+        <dt>Moneda destino</dt>
+        <dd id="detail-to"></dd>
+        <dt>Tipo aplicado</dt>
+        <dd id="detail-rate"></dd>
+        <dt>Cantidad convertida</dt>
+        <dd id="detail-converted"></dd>
+      </dl>
+    </div>
+
+    <div id="error" class="error" style="display: none;"></div>
+
+    <div class="footer">
+      Backend esperado en <code>http://127.0.0.1:8000</code> &middot;
+      Endpoint: <code>/api/currency/convert-demo</code>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const API_URL = "http://127.0.0.1:8000/api/currency/convert-demo";
+
+      const inputEl = document.getElementById("input-text");
+      const buttonEl = document.getElementById("convert-button");
+      const statusEl = document.getElementById("status");
+      const resultEl = document.getElementById("result");
+      const errorEl = document.getElementById("error");
+      const detailsEl = document.getElementById("details");
+
+      const amountEl = document.getElementById("detail-amount");
+      const fromEl = document.getElementById("detail-from");
+      const toEl = document.getElementById("detail-to");
+      const rateEl = document.getElementById("detail-rate");
+      const convertedEl = document.getElementById("detail-converted");
+
+      function setLoading(isLoading) {
+        buttonEl.disabled = isLoading;
+        if (isLoading) {
+          statusEl.textContent = "Consultando...";
+        } else {
+          statusEl.textContent = "";
+        }
+      }
+
+      function clearMessages() {
+        resultEl.style.display = "none";
+        errorEl.style.display = "none";
+        detailsEl.style.display = "none";
+
+        resultEl.textContent = "";
+        errorEl.textContent = "";
+
+        amountEl.textContent = "";
+        fromEl.textContent = "";
+        toEl.textContent = "";
+        rateEl.textContent = "";
+        convertedEl.textContent = "";
+      }
+
+      async function doConvert() {
+        const userInput = inputEl.value.trim();
+        if (!userInput) {
+          errorEl.style.display = "block";
+          errorEl.textContent = "Por favor, introduce una instrucción de conversión.";
+          return;
+        }
+
+        clearMessages();
+        setLoading(true);
+
+        try {
+          const response = await fetch(API_URL, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ user_input: userInput })
+          });
+
+          const data = await response.json();
+
+          if (!response.ok) {
+            errorEl.style.display = "block";
+            errorEl.textContent = data.detail || "Error en la llamada al backend.";
+            return;
+          }
+
+          if (!data.ok) {
+            errorEl.style.display = "block";
+            errorEl.textContent = data.error || "La conversión no se ha podido completar.";
+            return;
+          }
+
+          // Mostrar resultado textual
+          resultEl.style.display = "block";
+          resultEl.textContent = data.result || "Conversión realizada.";
+
+          // Mostrar detalles numéricos (si existen)
+          detailsEl.style.display = "block";
+          amountEl.textContent = data.amount != null ? String(data.amount) : "-";
+          fromEl.textContent = data.from_currency || "-";
+          toEl.textContent = data.to_currency || "-";
+          rateEl.textContent = data.rate != null ? String(data.rate) : "-";
+          convertedEl.textContent = data.converted_amount != null ? String(data.converted_amount) : "-";
+
+          // Si el backend devuelve un mensaje de error adicional
+          if (data.error) {
+            errorEl.style.display = "block";
+            errorEl.textContent = data.error;
+          }
+        } catch (e) {
+          errorEl.style.display = "block";
+          errorEl.textContent = "Error de red o CORS al llamar al backend: " + e;
+        } finally {
+          setLoading(false);
+        }
+      }
+
+      buttonEl.addEventListener("click", function () {
+        doConvert();
+      });
+
+      // Permitir enviar con Ctrl+Enter dentro del textarea
+      inputEl.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+          event.preventDefault();
+          doConvert();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
